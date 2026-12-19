@@ -8,7 +8,14 @@ export const ShopContext = createContext();
 const ShopContextProvider = (props) => {
 
     const currency = '₹';
-    const delivery_fee = 10;
+    // Fallback only. The real rules are fetched from the backend
+    // (GET /api/order/delivery-config) so pricing lives in ONE place:
+    // backend/utils/orderPricing.js
+    const [deliveryConfig, setDeliveryConfig] = useState({
+        STANDARD_FEE: 99,
+        EXPRESS_FEE: 199,
+        FREE_STANDARD_ABOVE: 999,
+    });
     const backendUrl = import.meta.env.VITE_BACKEND_URL;
     const [search, setSearch] = useState('');
     const [showSearch, setShowSearch] = useState(false)
@@ -16,8 +23,30 @@ const ShopContextProvider = (props) => {
     const [products, setProducts] = useState([]);
     const [token, setToken] = useState(localStorage.getItem('token') ?? '');
 
+    // "Please sign in" message. `loginPrompt` is null (hidden) or the reason it is showing
+    // ('cart', 'wishlist', 'viewCart', 'profile' ...). See components/LoginPrompt.jsx.
+    const [loginPrompt, setLoginPrompt] = useState(null);
+
+    // Returns true when the visitor is signed in. Otherwise shows the sign-in message and returns false.
+    const requireLogin = (reason = 'cart') => {
+        if (token) return true;
+        setLoginPrompt(reason);
+        return false;
+    };
+    const closeLoginPrompt = () => setLoginPrompt(null);
+
+    // Once someone signs in, the message goes away. When they sign out, the bag is emptied too,
+    // so a signed-out visitor never sees the previous person's items.
+    useEffect(() => {
+        if (token) setLoginPrompt(null);
+        else setCartItems({});
+    }, [token]);
+
 
     const addToCart = async (itemId, size) => {
+
+        // Only signed-in customers have a bag
+        if (!requireLogin('cart')) return;
 
         if (!size) {
             toast.error('Select Product Size');
@@ -167,19 +196,33 @@ const ShopContextProvider = (props) => {
         }
     }
 
+    const getDeliveryConfig = async () => {
+        try {
+            const response = await axios.get(backendUrl + '/api/order/delivery-config');
+            if (response.data.success) {
+                setDeliveryConfig(response.data.delivery);
+            }
+        } catch (error) {
+            // Keep the fallback values. The server still calculates the real total.
+            console.log(error);
+        }
+    }
+
     useEffect(() => {
         getProductsData();
+        getDeliveryConfig();
     }, [])
 
 
     const value = {
-        products, currency, delivery_fee,
+        products, currency, deliveryConfig,
         search, setSearch, showSearch, setShowSearch,
         cartItems, addToCart, setCartItems,
         updateQuantity, removeFromCart,
         getCartCount,
         backendUrl,
-        setToken, token
+        setToken, token,
+        loginPrompt, requireLogin, closeLoginPrompt
     }
 
     return (

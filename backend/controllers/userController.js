@@ -5,6 +5,7 @@ import userModel from '../models/userModel.js';
 import otpModel from '../models/otpModel.js';
 import verifiedEmailModel from '../models/verifiedEmailModel.js';
 import transporter from '../config/nodemailer.js';
+import { signAdminToken } from '../utils/tokens.js';
 
 
 const createToken = (id) => {
@@ -210,7 +211,7 @@ const adminLogin = async (req, res) => {
         const { email, password } = req.body;
 
         if (email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASSWORD) {
-            const token = jwt.sign(email+password, process.env.JWT_SECRET);
+            const token = signAdminToken();
             res.json({ success: true, token })
         } else{
             res.json({ success: false, message: "Invalid credentials" })

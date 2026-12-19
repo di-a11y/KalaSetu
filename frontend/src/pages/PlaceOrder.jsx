@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { ShopContext } from '../context/ShopContext';
+import UpiPayment from '../components/UpiPayment';
 
 /* ─────────────────────────────────────────────
    Reusable labelled input field
@@ -161,7 +162,7 @@ const PlaceOrder = () => {
     setCartItems,
     backendUrl,
     token,
-    delivery_fee = 0
+    deliveryConfig
   } = useContext(ShopContext);
 
 
@@ -197,10 +198,25 @@ const PlaceOrder = () => {
   // order flow isn't disturbed) — they just make the
   // new UI functional rather than decorative.
   const [upiId, setUpiId] = useState('');
+
+  // UPI: 'qr' = scan a QR code, 'vpa' = pay with your UPI ID.
+  const [upiMode, setUpiMode] = useState('qr');
+  const [upiConfig, setUpiConfig] = useState(null);     // what the server offers: { enabled, demo, collectEnabled }
+  const [upiSession, setUpiSession] = useState(null);   // set once a UPI order is created: opens the payment window
   const [cardNumber, setCardNumber] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
   const [selectedWallet, setSelectedWallet] = useState('');
+
+  useEffect(() => {
+    if (!backendUrl) return;
+    axios.get(`${backendUrl}/api/order/upi-config`)
+      .then((res) => { if (res.data.success) setUpiConfig(res.data.upi); })
+      .catch((err) => console.log(err));
+  }, [backendUrl]);
+
+  // "Pay with UPI ID" needs the server to be able to send a payment request
+  const canUseVpa = Boolean(upiConfig?.collectEnabled);
   const [selectedBank, setSelectedBank] = useState('');
   const [selectedPayLater, setSelectedPayLater] = useState('');
 
@@ -311,11 +327,16 @@ const PlaceOrder = () => {
      Delivery price
   ───────────────────────────────────────────── */
 
-  const standardDelivery = subtotal > 999 ? 0 : 99;
+  // Rules come from the backend via ShopContext (single source of truth).
+  // This is for DISPLAY only — the server recalculates the real amount.
+  const standardDelivery =
+    subtotal > deliveryConfig.FREE_STANDARD_ABOVE
+      ? 0
+      : deliveryConfig.STANDARD_FEE;
 
   const selectedDeliveryPrice =
     deliveryMethod === 'express'
-      ? 199
+      ? deliveryConfig.EXPRESS_FEE
       : standardDelivery;
 
 
@@ -428,19 +449,13 @@ const PlaceOrder = () => {
 
           if (quantity > 0) {
 
-            const product = products.find(
-              (product) => product._id === itemId
-            );
-
-            if (product) {
-
-              orderItems.push({
-                ...product,
-                size,
-                quantity
-              });
-
-            }
+            // Send only the ID + what the customer chose. The server
+            // looks up the real name and price from the database.
+            orderItems.push({
+              _id: itemId,
+              size,
+              quantity
+            });
           }
         }
       }
@@ -466,20 +481,29 @@ const PlaceOrder = () => {
 
         items: orderItems,
 
-        amount: total,
-
         deliveryMethod,
 
         paymentMethod,
 
-        deliveryFee: selectedDeliveryPrice,
+        upiMode,
+        upiId: upiMode === 'vpa' ? upiId.trim() : '',
 
         newsletter,
         sameBilling
       };
 
 
-      console.log('ORDER DATA:', orderData);
+      // Check UPI details before creating the order
+      if (paymentMethod === 'upi') {
+        if (upiConfig && !upiConfig.enabled) {
+          toast.error('UPI payments are not available right now. Please choose another payment method.');
+          return;
+        }
+        if (upiMode === 'vpa' && !/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(upiId.trim())) {
+          toast.error('Enter a valid UPI ID, like name@bank');
+          return;
+        }
+      }
 
 
       /* ─────────────────────────────────────────
@@ -512,10 +536,20 @@ const PlaceOrder = () => {
 
       if (response.data.success) {
 
-        toast.success(
-          'Order placed successfully!'
-        );
+        // ONLINE PAYMENT: pay first. Open the payment window right now. The order only counts, and the
+        // bag is only emptied, once the payment succeeds (see onClose below). Cancelling leaves the bag as it was.
+        if (response.data.payment) {
+          setUpiSession({
+            orderId: response.data.orderId,
+            payment: response.data.payment,
+            mode: paymentMethod === 'upi' ? upiMode : 'qr',
+            vpa: upiId.trim(),
+          });
+          return;
+        }
 
+        // Cash on delivery: the order is placed straight away
+        toast.success('Order placed successfully!');
 
         /*
           Clear cart only AFTER backend
@@ -523,7 +557,6 @@ const PlaceOrder = () => {
         */
 
         setCartItems({});
-
 
         navigate('/orders');
 
@@ -1008,7 +1041,7 @@ const PlaceOrder = () => {
 
                     {standardDelivery === 0
                       ? 'Free'
-                      : `${currency}99`}
+                      : `${currency}${deliveryConfig.STANDARD_FEE}`}
 
                   </span>
 
@@ -1046,7 +1079,7 @@ const PlaceOrder = () => {
 
 
                   <span className="text-sm font-semibold">
-                    {currency}199
+                    {currency}{deliveryConfig.EXPRESS_FEE}
                   </span>
 
                 </label>
@@ -1172,32 +1205,81 @@ const PlaceOrder = () => {
                           Pay Using UPI
                         </p>
 
-                        <label className="flex items-center gap-3 border border-gray-300 p-4 cursor-pointer hover:border-black transition-colors mb-4">
+                        {upiConfig && !upiConfig.enabled && (
+                          <p className="text-sm text-red-700 bg-red-50 border border-red-200 p-3 mb-4">
+                            UPI payments are not available right now. Please choose another payment method.
+                          </p>
+                        )}
 
+                        {/* Option 1: scan a QR code */}
+                        <label
+                          className={`flex items-start gap-3 border p-4 cursor-pointer transition-colors
+                            ${upiMode === 'qr' ? 'border-black' : 'border-gray-300 hover:border-black'}`}
+                        >
                           <input
                             type="radio"
-                            checked
-                            readOnly
-                            className="accent-black"
+                            name="upi-mode"
+                            checked={upiMode === 'qr'}
+                            onChange={() => setUpiMode('qr')}
+                            className="accent-black mt-1"
                           />
 
-                          <svg className="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <svg className="w-8 h-8 text-gray-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
                               d="M3.75 4.5h4.5v4.5h-4.5v-4.5zM15.75 4.5h4.5v4.5h-4.5v-4.5zM3.75 15h4.5v4.5h-4.5V15zM15.75 15h4.5v4.5h-4.5V15zM10.5 6h3M10.5 18h3M6 10.5v3M18 10.5v3" />
                           </svg>
 
-                          <span className="text-sm font-semibold">
-                            Scan & Pay
+                          <span>
+                            <span className="block text-sm font-semibold">Scan QR code</span>
+                            <span className="block text-xs text-gray-500 mt-0.5">
+                              Scan with Google Pay, PhonePe, Paytm or any UPI app. The amount fills in automatically.
+                            </span>
                           </span>
-
                         </label>
 
-                        <Field
-                          label="UPI ID"
-                          hint="E.g. yourname@upi"
-                          value={upiId}
-                          onChange={(e) => setUpiId(e.target.value)}
-                        />
+                        {/* OR divider */}
+                        <div className="flex items-center gap-3 my-4" aria-hidden="true">
+                          <span className="flex-1 border-t border-gray-200" />
+                          <span className="text-xs font-bold text-gray-400 tracking-widest">OR</span>
+                          <span className="flex-1 border-t border-gray-200" />
+                        </div>
+
+                        {/* Option 2: pay with a UPI ID */}
+                        <div
+                          className={`border p-4 transition-colors
+                            ${upiMode === 'vpa' ? 'border-black' : 'border-gray-300'}
+                            ${canUseVpa ? '' : 'opacity-60'}`}
+                        >
+                          <label className={`flex items-start gap-3 ${canUseVpa ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                            <input
+                              type="radio"
+                              name="upi-mode"
+                              checked={upiMode === 'vpa'}
+                              disabled={!canUseVpa}
+                              onChange={() => setUpiMode('vpa')}
+                              className="accent-black mt-1"
+                            />
+                            <span>
+                              <span className="block text-sm font-semibold">Pay with your UPI ID</span>
+                              <span className="block text-xs text-gray-500 mt-0.5">
+                                {canUseVpa
+                                  ? 'We’ll send a payment request to your UPI app. Approve it to pay.'
+                                  : 'Coming soon. For now, please scan the QR code.'}
+                              </span>
+                            </span>
+                          </label>
+
+                          {upiMode === 'vpa' && canUseVpa && (
+                            <div className="mt-3">
+                              <Field
+                                label="UPI ID"
+                                hint="E.g. yourname@upi"
+                                value={upiId}
+                                onChange={(e) => setUpiId(e.target.value)}
+                              />
+                            </div>
+                          )}
+                        </div>
 
                       </div>
 
@@ -1635,6 +1717,29 @@ const PlaceOrder = () => {
         </div>
 
       </div>
+
+      {upiSession && (
+        <UpiPayment
+          orderId={upiSession.orderId}
+          token={token}
+          backendUrl={backendUrl}
+          currency={currency}
+          payment={upiSession.payment}
+          mode={upiSession.mode}
+          vpa={upiSession.vpa}
+          onClose={(result) => {
+            setUpiSession(null);
+            if (result === 'paid') {
+              // Payment confirmed by the server: NOW the order is placed and the bag is emptied
+              setCartItems({});
+              toast.success('Payment received. Your order is placed!');
+              navigate('/orders');
+            } else {
+              toast.info('Payment cancelled. Your order was not placed and your bag is unchanged.');
+            }
+          }}
+        />
+      )}
 
     </div>
   );

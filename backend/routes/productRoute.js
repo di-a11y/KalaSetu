@@ -1,28 +1,17 @@
 import express from "express";
-import { addProduct, listProducts, removeProduct, singleProduct } from "../controllers/productController.js";
-import upload from "../middleware/multer.js";
-import adminAuth from "../middleware/adminAuth.js";
+import { addProduct, listProducts, listMyProducts, removeProduct, updateProduct, singleProduct } from "../controllers/productController.js";
+import { uploadProductImages } from "../middleware/imageUpload.js";
+import { sellerAuth } from "../middleware/artisanAuth.js";
 
 const productRouter = express.Router();
 
-productRouter.post(
-    "/add",
-    adminAuth,
-    (req, res, next) => {
-        console.log("Route reached");
-        next();
-    },
-    upload.fields([
-        { name: "image1", maxCount: 1 },
-        { name: "image2", maxCount: 1 },
-        { name: "image3", maxCount: 1 },
-        { name: "image4", maxCount: 1 }
-    ]),
-    addProduct
-);
+// sellerAuth = admin OR artisan. It runs BEFORE the upload so strangers can't upload files.
+productRouter.post("/add", sellerAuth, uploadProductImages, addProduct);
+productRouter.post("/update", sellerAuth, updateProduct);
+productRouter.post("/remove", sellerAuth, removeProduct);
+productRouter.get("/mine", sellerAuth, listMyProducts);
 
-// productRouter.post("/add",upload.fields([{name:"image1",maxCount:1},{name:"image2",maxCount:1},{name:"image3",maxCount:1},{name:"image4",maxCount:1}]), addProduct);
-productRouter.post("/remove", adminAuth, removeProduct);
+// public
 productRouter.post("/single", singleProduct);
 productRouter.get("/list", listProducts);
 

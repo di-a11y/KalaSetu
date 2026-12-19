@@ -65,6 +65,9 @@ const CartItem = ({ item, product, currency, onRemove, onQuantityChange, onWishl
         <div className="mt-2 space-y-0.5 text-sm text-gray-600">
           {product.color && <p>{product.color}</p>}
           <p>Size: <span className="font-medium text-black">{item.size}</span></p>
+          {product.madeToOrder && (
+            <p className="text-amber-800">Made to order · ready in about {product.leadTimeDays} days</p>
+          )}
         </div>
 
         {/* Low stock badge — show when quantity <= 3, adjust logic as needed */}
@@ -130,7 +133,7 @@ const CartItem = ({ item, product, currency, onRemove, onQuantityChange, onWishl
    Main Cart Component
 ───────────────────────────────────────────── */
 const Cart = () => {
-  const { products, currency, cartItems, updateQuantity, removeFromCart } = useContext(ShopContext);
+  const { products, currency, cartItems, updateQuantity, removeFromCart, deliveryConfig } = useContext(ShopContext);
   const navigate = useNavigate();
 
   // ── cartData: flat array built from the nested cartItems object ──
@@ -188,9 +191,16 @@ const Cart = () => {
     return acc + (product ? product.price * item.quantity : 0);
   }, 0);
 
-  const totalItems = cartData.reduce((acc, item) => acc + item.quantity, 0);
-  const deliveryFree = subtotal > 999; // free above ₹999 — adjust as needed
-  const total = deliveryFree ? subtotal : subtotal + 99;
+  // Items whose product is no longer in the shop (for example an artisan's profile was
+  // deactivated). Before, these were hidden but still counted and sent to checkout, which
+  // then failed with no way for the customer to fix it. Only judged once products have loaded.
+  const unavailableItems = products.length > 0 ? cartData.filter((item) => !getProduct(item._id)) : [];
+  const totalItems = cartData
+    .filter((item) => !unavailableItems.includes(item))
+    .reduce((acc, item) => acc + item.quantity, 0);
+  // Delivery rules come from the backend (via ShopContext), not hard-coded here
+  const deliveryFree = subtotal > deliveryConfig.FREE_STANDARD_ABOVE;
+  const total = deliveryFree ? subtotal : subtotal + deliveryConfig.STANDARD_FEE;
 
   // ── Empty cart state ─────────────────────────────────────────────
   if (cartData.length === 0) {
@@ -227,8 +237,23 @@ const Cart = () => {
 
       {/* ── Delivery notice banner ── */}
       <div className="bg-gray-100 rounded px-4 py-3 mb-6 text-sm text-gray-700">
-        🚚 Free delivery on orders above {currency}999. Orders ship within 1–3 business days.
+        🚚 Free delivery on orders above {currency}{deliveryConfig.FREE_STANDARD_ABOVE}. Orders ship within 1–3 business days.
       </div>
+
+      {unavailableItems.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded px-4 py-3 mb-6 text-sm text-amber-900 flex items-center justify-between gap-4 flex-wrap">
+          <span>
+            {unavailableItems.length === 1 ? 'One item in your bag is' : `${unavailableItems.length} items in your bag are`} no
+            longer available and can’t be ordered.
+          </span>
+          <button
+            onClick={() => unavailableItems.forEach((item) => handleRemove(item._id, item.size))}
+            className="font-semibold underline hover:opacity-70"
+          >
+            Remove unavailable items
+          </button>
+        </div>
+      )}
 
       {/* ── Two-column layout (items left, summary right) ── */}
       <div className="flex flex-col lg:flex-row gap-10">
@@ -266,7 +291,7 @@ const Cart = () => {
               <div className="flex justify-between">
                 <span className="text-gray-600">Delivery</span>
                 <span className={`font-medium ${deliveryFree ? 'text-green-600' : ''}`}>
-                  {deliveryFree ? 'Free' : `${currency}99.00`}
+                  {deliveryFree ? 'Free' : `${currency}${deliveryConfig.STANDARD_FEE}.00`}
                 </span>
               </div>
             </div>
@@ -319,9 +344,12 @@ const Cart = () => {
             {/* Checkout CTA */}
             <button
               onClick={() => navigate('/place-order')}
+              disabled={unavailableItems.length > 0}
+              title={unavailableItems.length > 0 ? 'Remove unavailable items to continue' : undefined}
               className="w-full py-4 bg-black text-white font-bold text-sm uppercase 
                          flex items-center justify-center gap-2
-                         hover:bg-gray-800 active:scale-[.98] transition-all duration-150"
+                         hover:bg-gray-800 active:scale-[.98] transition-all duration-150
+                         disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Checkout
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -347,7 +375,7 @@ const Cart = () => {
             {/* Trust badges */}
             <div className="mt-6 space-y-2">
               {[
-                'Free Delivery on orders above ₹999',
+                `Free Delivery on orders above ${currency}${deliveryConfig.FREE_STANDARD_ABOVE}`,
                 '14* Days Free Returns & Exchange',
                 'Safe & Secure Payment Options',
               ].map((text) => (

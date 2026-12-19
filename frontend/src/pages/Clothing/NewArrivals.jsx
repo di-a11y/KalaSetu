@@ -5,7 +5,7 @@ const NewArrivals = () => {
 
   return (
     <div>
-      <Clothing category="Women" />
+      <Clothing newArrivals />
     </div>
   )
 }

@@ -3,6 +3,7 @@ import { ShopContext } from '../context/ShopContext';
 import { Link } from 'react-router-dom';
 import dropdown_icon from '../assets/frontend_assets/dropdown_icon.png';
 import { useSearchParams } from "react-router-dom";
+import { isClothingProduct, genderOf, isRecent } from '../utils/clothing';
 
 // ── Defined OUTSIDE component ──
 const FilterSection = ({ label, open, onToggle, children }) => (
@@ -49,7 +50,7 @@ const INITIAL_FILTERS = {
   maxPrice: 30000,
 };
 
-const Clothing = ({ category, subCategory }) => {
+const Clothing = ({ category, subCategory, newArrivals = false }) => {
   const { products = [], search } = useContext(ShopContext);
 
   const [searchParams] = useSearchParams();
@@ -87,11 +88,14 @@ const Clothing = ({ category, subCategory }) => {
 
   const filteredProducts = useMemo(() => {
     return products.filter(item => {
+      // New Arrivals: every clothing product, whatever its category is called
+      const matchClothing    = newArrivals ? isClothingProduct(item) : true;
       const matchCategory    = category    ? item.category    === category    : true;
       const matchSubCategory = subCategory ? item.subCategory === subCategory : true;
       const matchType        = filters.types.length     > 0 ? filters.types.includes(item.subCategory)            : true;
       const matchSize        = filters.sizes.length     > 0 ? item.sizes?.some(s => filters.sizes.includes(s))    : true;
-      const matchGender      = filters.genders.length   > 0 ? filters.genders.includes(item.category)             : true;
+      // gender comes from `gender` (new products) or the old category (Women / Men / Kids); Unisex fits any choice
+      const matchGender      = filters.genders.length   > 0 ? (genderOf(item) === 'Unisex' || filters.genders.includes(genderOf(item))) : true;
       const matchCraft       = filters.crafts.length    > 0 ? filters.crafts.includes(item.craft)                 : true;
       const matchMaterial    = filters.materials.length > 0 ? filters.materials.includes(item.material)           : true;
       const matchFit         = filters.fits.length      > 0 ? filters.fits.includes(item.fit)                     : true;
@@ -102,16 +106,17 @@ const Clothing = ({ category, subCategory }) => {
         : item.name.toLowerCase().includes(search.toLowerCase()) ||
           item.description.toLowerCase().includes(search.toLowerCase());
 
-      return matchCategory && matchSubCategory && matchType && matchSize
+      return matchClothing && matchCategory && matchSubCategory && matchType && matchSize
           && matchGender && matchPrice && matchCraft && matchMaterial && matchFit && matchSearch;
     });
-  }, [products, filters, category, subCategory, search]);
+  }, [products, filters, category, subCategory, newArrivals, search]);
 
   const sortedProducts = useMemo(() => {
     return [...filteredProducts].sort((a, b) => {
       if (sortOrder === 'low-high') return a.price - b.price;
       if (sortOrder === 'high-low') return b.price - a.price;
-      return 0;
+      // Default: newest first (products without a date, i.e. older ones, keep their order after the dated ones)
+      return (b.date || 0) - (a.date || 0);
     });
   }, [filteredProducts, sortOrder]);
 
@@ -248,7 +253,12 @@ const Clothing = ({ category, subCategory }) => {
                       card has identical dimensions, regardless of the
                       source image's own width/height (this is what makes
                       the Adidas grid look aligned). */}
-                  <div className="overflow-hidden aspect-[3/4] bg-gray-100">
+                  <div className="relative overflow-hidden aspect-[3/4] bg-gray-100">
+                    {isRecent(item) && (
+                      <span className="absolute top-2 left-2 z-10 bg-black text-white text-[10px] font-bold tracking-wider px-2 py-1">
+                        NEW
+                      </span>
+                    )}
                     <img
                       src={item.images[0]}
                       alt={item.name}

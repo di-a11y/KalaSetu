@@ -35,6 +35,7 @@ const Orders = () => {
               ...item,
               status: order.status,
               payment: order.payment,
+              paymentStatus: order.paymentStatus || (order.payment ? 'paid' : 'pending'),
               paymentMethod: order.paymentMethod,
               date: order.date,
             });
@@ -139,7 +140,7 @@ const Orders = () => {
                 </p>
 
                 <p className="text-xs text-gray-400 mt-0.5">
-                  Payment: {item.paymentMethod?.toUpperCase()} · {item.payment ? 'Paid' : 'Pending'}
+                  Payment: {item.paymentMethod?.toUpperCase()} · {item.payment ? 'Paid' : item.paymentStatus === 'failed' ? 'Failed' : 'Pending'}
                 </p>
 
               </div>

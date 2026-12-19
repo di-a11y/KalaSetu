@@ -22,6 +22,8 @@ const Navbar = () => {
     showSearch,
     setShowSearch,
     getCartCount,
+    token,
+    requireLogin = () => true,   // shows the "please sign in" message for visitors who are not signed in
   } = useContext(ShopContext);
 
   const navigate = useNavigate();
@@ -75,8 +77,14 @@ const Navbar = () => {
 
             {/* Profile dropdown */}
             <div className="group relative">
-              <img src={profile_icon} alt="profile" className="w-5 cursor-pointer" />
-              <div className="group-hover:block hidden absolute dropdown-menu right-0 pt-4 z-50">
+              <img
+                src={profile_icon}
+                alt="profile"
+                className="w-5 cursor-pointer"
+                onClick={() => requireLogin('profile')}
+              />
+              {/* The menu is only for signed-in customers. Everyone else gets the sign-in message when they click the icon. */}
+              <div className={`${token ? 'group-hover:block' : ''} hidden absolute dropdown-menu right-0 pt-4 z-50`}>
                 <div className="flex flex-col gap-2 w-36 py-3 px-5 bg-amber-100 text-gray-500 rounded">
                   <NavLink to="/Profile" className="cursor-pointer hover:text-black">My Profile</NavLink>
                   {/*
@@ -92,7 +100,11 @@ const Navbar = () => {
             </div>
 
             {/* ✅ FIX: lowercase /cart */}
-            <Link to="/cart" className="relative">
+            <Link
+              to="/cart"
+              className="relative"
+              onClick={(e) => { if (!requireLogin('viewCart')) e.preventDefault(); }}
+            >
               <img src={cart_icon} alt="cart" className="w-5 min-w-5" />
               <p className="absolute right-[-5px] bottom-[-5px] w-4 text-center leading-4 bg-black text-white aspect-square rounded-full text-[8px]">
                 {getCartCount()}
@@ -119,6 +131,7 @@ const Navbar = () => {
               <NavLink onClick={() => setVisible(false)} className="py-2 pl-6 border" to="/Handicrafts">Handicrafts</NavLink>
               <NavLink onClick={() => setVisible(false)} className="py-2 pl-6 border" to="/Clothing">Clothing</NavLink>
               <NavLink onClick={() => setVisible(false)} className="py-2 pl-6 border" to="/Endangered">Endangered</NavLink>
+              <NavLink onClick={() => setVisible(false)} className="py-2 pl-6 border" to="/Artisans">Artisans</NavLink>
               <NavLink onClick={() => setVisible(false)} className="py-2 pl-6 border" to="/Stories">Stories</NavLink>
             </div>
           </div>
@@ -205,6 +218,10 @@ const Navbar = () => {
                   <NavLink to="/stories/artisans" className="hover:text-black">Earrings</NavLink>
                 </div>
               </div>
+            </li>
+
+            <li className="relative group cursor-pointer">
+              <NavLink to="/artisans" className="hover:underline">Artisans</NavLink>
             </li>
 
             <li className="relative group cursor-pointer">
