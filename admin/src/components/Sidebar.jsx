@@ -1,41 +1,40 @@
 import React from 'react'
 import { NavLink } from 'react-router-dom'
 
-/* ── Nav items with inline SVG icons (no asset dependency) ── */
-const NAV_ITEMS = [
-  {
-    to: '/add',
-    label: 'Add Product',
-    icon: (
-      <svg className='w-5 h-5 flex-shrink-0' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2}
-          d='M12 4v16m8-8H4' />
-      </svg>
-    ),
-  },
-  {
-    to: '/list',
-    label: 'All Products',
-    icon: (
-      <svg className='w-5 h-5 flex-shrink-0' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2}
-          d='M4 6h16M4 10h16M4 14h16M4 18h16' />
-      </svg>
-    ),
-  },
-  {
-    to: '/orders',
-    label: 'Orders',
-    icon: (
-      <svg className='w-5 h-5 flex-shrink-0' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2}
-          d='M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' />
-      </svg>
-    ),
-  },
-]
+/* ── Icons (inline SVG, no asset dependency) ── */
+const Icon = ({ d }) => (
+  <svg className='w-5 h-5 flex-shrink-0' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
+    <path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2} d={d} />
+  </svg>
+)
 
-const Sidebar = () => {
+const ICONS = {
+  add:      'M12 4v16m8-8H4',
+  list:     'M4 6h16M4 10h16M4 14h16M4 18h16',
+  orders:   'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2',
+  artisans: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
+  profile:  'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+}
+
+/* Admin sees everything; artisans see their own studio */
+const NAV_BY_ROLE = {
+  admin: [
+    { to: '/artisans', label: 'Artisans',     icon: ICONS.artisans },
+    { to: '/add',      label: 'Add Product',  icon: ICONS.add },
+    { to: '/list',     label: 'All Products', icon: ICONS.list },
+    { to: '/orders',   label: 'Orders',       icon: ICONS.orders },
+  ],
+  artisan: [
+    { to: '/profile',  label: 'My Profile',   icon: ICONS.profile },
+    { to: '/add',      label: 'Add Product',  icon: ICONS.add },
+    { to: '/list',     label: 'My Products',  icon: ICONS.list },
+    { to: '/orders',   label: 'My Orders',    icon: ICONS.orders },
+  ],
+}
+
+const Sidebar = ({ role = 'admin' }) => {
+  const items = NAV_BY_ROLE[role] || NAV_BY_ROLE.admin
+
   return (
     <div
       className='w-[220px] min-h-screen flex flex-col'
@@ -44,13 +43,13 @@ const Sidebar = () => {
       {/* Section label */}
       <div className='px-5 pt-7 pb-2'>
         <p className='text-[10px] font-bold tracking-widest uppercase' style={{ color: '#9a7520' }}>
-          Management
+          {role === 'artisan' ? 'My Studio' : 'Management'}
         </p>
       </div>
 
       {/* Nav links */}
       <nav className='flex flex-col gap-1 px-3 mt-1'>
-        {NAV_ITEMS.map(({ to, label, icon }) => (
+        {items.map(({ to, label, icon }) => (
           <NavLink
             key={to}
             to={to}
@@ -70,7 +69,7 @@ const Sidebar = () => {
                 e.currentTarget.style.background = 'transparent'
             }}
           >
-            {icon}
+            <Icon d={icon} />
             <span className='hidden md:block'>{label}</span>
           </NavLink>
         ))}

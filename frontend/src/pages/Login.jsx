@@ -1,5 +1,5 @@
 import React, { useState, useContext, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { ShopContext } from '../context/ShopContext';
 
@@ -156,20 +156,6 @@ const SocialBtn = ({ icon, label, onClick }) => (
   </button>
 );
 
-const Select = ({ placeholder, options, value, onChange, required }) => (
-  <select
-    value={value}
-    onChange={onChange}
-    required={required}
-    className="w-full rounded-md px-4 py-3 text-sm outline-none transition-shadow
-               focus:ring-2 focus:ring-[#c4a270] appearance-none"
-    style={{ background: C.inputBg, border: `1px solid ${C.border}`, color: value ? C.text : '#9a7d50' }}
-  >
-    <option value="" disabled>{placeholder}</option>
-    {options.map(o => <option key={o} value={o}>{o}</option>)}
-  </select>
-);
-
 /* ════════════════════════════════════════════
    6-BOX OTP INPUT
    Auto-advances on digit, backspace goes back,
@@ -243,56 +229,6 @@ const PhoneIcon = () => (
 );
 
 /* ════════════════════════════════════════════
-   ROLE SELECTOR
-════════════════════════════════════════════ */
-const RoleSelector = ({ onSelect }) => {
-  const navigate = useNavigate();
-  return (
-    <div className="flex flex-col items-center px-6 py-10 max-w-sm mx-auto">
-      <p className="italic text-sm mb-8" style={{ fontFamily: 'Georgia, serif', color: C.subtext }}>
-        Every Purchase Preserves a Tradition.
-      </p>
-      <h1 className="text-2xl font-bold text-center mb-1" style={{ color: C.text }}>Welcome to KalaSetu</h1>
-      <p className="text-sm text-center mb-8" style={{ color: C.subtext }}>How would you like to continue?</p>
-
-      <div className="w-full flex flex-col gap-3">
-        {[
-          { id: 'buyer',  emoji: '🛍️', title: 'Shop as a Buyer',   sub: 'Discover authentic handcrafted treasures' },
-          { id: 'seller', emoji: '🎨', title: 'Sell as an Artisan', sub: 'Showcase your craft to the world' },
-        ].map(r => (
-          <button
-            key={r.id}
-            onClick={() => onSelect(r.id)}
-            className="w-full rounded-xl px-5 py-4 flex items-center gap-4 text-left
-                       transition-all duration-200 active:scale-[.98] hover:shadow-md"
-            style={{ background: C.inputBg, border: `1px solid ${C.border}` }}
-            onMouseEnter={e => e.currentTarget.style.background = C.btnHover}
-            onMouseLeave={e => e.currentTarget.style.background = C.inputBg}
-          >
-            <span className="text-2xl">{r.emoji}</span>
-            <div className="flex-1">
-              <p className="font-semibold text-sm" style={{ color: C.text }}>{r.title}</p>
-              <p className="text-xs mt-0.5" style={{ color: C.subtext }}>{r.sub}</p>
-            </div>
-            <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: C.subtext }}>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-8 rounded-xl px-4 py-3 text-center text-xs leading-relaxed"
-        style={{ background: '#f5ead0', border: `1px solid ${C.border}`, color: C.subtext }}>
-        💡 Already registered? A single account lets you <strong>both shop and sell</strong> on KalaSetu — switch roles anytime from your dashboard.
-      </div>
-      <button onClick={() => navigate('/')} className="mt-6 text-xs underline hover:opacity-70 transition-opacity" style={{ color: C.subtext }}>
-        Back to Home
-      </button>
-    </div>
-  );
-};
-
-/* ════════════════════════════════════════════
    BUYER AUTH — smart email-first flow
 
    Step machine:
@@ -301,8 +237,13 @@ const RoleSelector = ({ onSelect }) => {
      'otp'         →  email NEW     → verify 6-digit code
      'newpassword' →  OTP verified  → create password → register
 ════════════════════════════════════════════ */
-const BuyerAuth = ({ onBack, toast }) => {
+const BuyerAuth = ({ toast }) => {
   const navigate     = useNavigate();
+  // Where to go after signing in: the page the visitor was on (see components/LoginPrompt.jsx), else home.
+  // Only paths inside this site are accepted.
+  const location     = useLocation();
+  const from         = location.state?.from;
+  const afterLogin   = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/';
   const { setToken } = useContext(ShopContext);
 
   const [step,        setStep]        = useState('email');
@@ -356,7 +297,7 @@ const BuyerAuth = ({ onBack, toast }) => {
         setToken(data.token);
         localStorage.setItem('token', data.token);
         toast('Welcome back! Login successful.');
-        setTimeout(() => navigate('/'), 1200);
+        setTimeout(() => navigate(afterLogin), 1200);
       } else {
         toast(data.message || 'Incorrect password. Please try again.', 'error');
       }
@@ -417,7 +358,7 @@ const BuyerAuth = ({ onBack, toast }) => {
         setToken(data.token);
         localStorage.setItem('token', data.token);
         toast('Account created! Welcome to KalaSetu 🎉');
-        setTimeout(() => navigate('/'), 1400);
+        setTimeout(() => navigate(afterLogin), 1400);
       } else {
         toast(data.message || 'Registration failed.', 'error');
       }
@@ -460,10 +401,6 @@ const BuyerAuth = ({ onBack, toast }) => {
         </label>
         <GoldBtn secondary onClick={() => navigate('/')}>Back to Home</GoldBtn>
       </form>
-      <p className="text-xs text-center mt-5" style={{ color: C.subtext }}>
-        Want to sell? <button onClick={() => onBack('seller')} className="underline font-medium" style={{ color: C.link }}>Join as an Artisan</button>
-      </p>
-      <button onClick={onBack} className="mt-3 text-xs text-center underline hover:opacity-70 transition-opacity" style={{ color: C.subtext }}>← Change role</button>
     </div>
   );
 
@@ -519,183 +456,9 @@ const BuyerAuth = ({ onBack, toast }) => {
 };
 
 /* ════════════════════════════════════════════
-   SELLER AUTH — explicit Login / Sign Up tabs
-════════════════════════════════════════════ */
-const SellerAuth = ({ onBack, toast }) => {
-  const navigate     = useNavigate();
-  const { setToken } = useContext(ShopContext);
-  const [tab, setTab] = useState('login');
-
-  const [loginEmail,    setLoginEmail]    = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [loginLoading,  setLoginLoading]  = useState(false);
-
-  const [form, setForm] = useState({
-    fullName: '', businessName: '', phone: '', email: '',
-    state: '', pincode: '', madeHow: '', bizReg: '',
-    productCategory: '', hearAbout: '',
-    password: '', confirmPassword: '',
-  });
-  const [signupLoading, setSignupLoading] = useState(false);
-  const set = (key) => (e) => setForm(f => ({ ...f, [key]: e.target.value }));
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setLoginLoading(true);
-    try {
-      // TODO: POST /api/seller/login  →  { success, token, message }
-      const { data } = await axios.post(`${BACKEND}/api/seller/login`, {
-        email: loginEmail, password: loginPassword,
-      });
-      if (data.success) {
-        setToken(data.token);
-        localStorage.setItem('token', data.token);
-        toast('Welcome back, Artisan! 🎨');
-        setTimeout(() => navigate('/seller/dashboard'), 1200);
-      } else {
-        toast(data.message || 'Login failed.', 'error');
-      }
-    } catch {
-      toast('Login failed. Please try again.', 'error');
-    } finally {
-      setLoginLoading(false);
-    }
-  };
-
-  /* Fixed: was missing async keyword in previous version */
-  const handleSignup = async (e) => {
-    e.preventDefault();
-    if (form.password !== form.confirmPassword) { toast('Passwords do not match.', 'error'); return; }
-    if (form.password.length < 8)               { toast('Password must be at least 8 characters.', 'error'); return; }
-    setSignupLoading(true);
-    try {
-      // TODO: POST /api/seller/register  →  { success, token, message }
-      const { data } = await axios.post(`${BACKEND}/api/seller/register`, {
-        name: form.fullName, businessName: form.businessName,
-        phone: form.phone,   email: form.email,
-        state: form.state,   pincode: form.pincode,
-        madeHow: form.madeHow, bizReg: form.bizReg,
-        productCategory: form.productCategory,
-        hearAbout: form.hearAbout,
-        password: form.password,
-      });
-      if (data.success) {
-        setToken(data.token);
-        localStorage.setItem('token', data.token);
-        toast('Welcome to KalaSetu! Your artisan profile is under review 🎉');
-        setTimeout(() => navigate('/seller/dashboard'), 1400);
-      } else {
-        toast(data.message || 'Registration failed.', 'error');
-      }
-    } catch {
-      toast('Could not create account. Please try again.', 'error');
-    } finally {
-      setSignupLoading(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col px-6 py-8 max-w-lg mx-auto w-full">
-      <h1 className="text-2xl font-bold text-center mb-1" style={{ color: C.text }}>
-        Showcase Your Craft. Reach More Buyers.
-      </h1>
-      <p className="text-xs text-center mb-1" style={{ color: C.subtext }}>
-        By continuing, you agree to our <button className="underline font-medium" style={{ color: C.link }}>privacy policy</button>
-      </p>
-      <p className="italic text-sm text-center mb-6" style={{ fontFamily: 'Georgia, serif', color: C.subtext }}>
-        Your Craft Deserves the World.
-      </p>
-
-      <div className="flex rounded-lg overflow-hidden mb-6" style={{ border: `1px solid ${C.border}` }}>
-        {[['login', 'Log In'], ['signup', 'Sign Up']].map(([t, label]) => (
-          <button key={t} onClick={() => setTab(t)}
-            className="flex-1 py-2.5 text-sm font-medium transition-colors duration-200"
-            style={{ background: tab === t ? C.btnBg : 'transparent', color: C.text }}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'login' && (
-        <form onSubmit={handleLogin} className="flex flex-col gap-3">
-          <SocialBtn icon={<GoogleIcon />} label="Continue with Google" onClick={() => alert('Wire up Google OAuth')} />
-          <SocialBtn icon={<PhoneIcon />}  label="Continue with Phone"  onClick={() => alert('Wire up phone OTP')} />
-          <OrDivider />
-          <Field placeholder="Email address" type="email" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} required />
-          <PasswordField placeholder="Password" value={loginPassword} onChange={e => setLoginPassword(e.target.value)} required />
-          <GoldBtn type="submit" disabled={loginLoading}>{loginLoading ? 'Signing in…' : 'Sign In'}</GoldBtn>
-          <div className="flex justify-between">
-            <p className="text-xs" style={{ color: C.subtext }}>
-              New artisan? <button type="button" onClick={() => setTab('signup')} className="underline font-medium" style={{ color: C.link }}>Create account</button>
-            </p>
-            <button type="button" className="text-xs underline" style={{ color: C.link }}>Forgot password?</button>
-          </div>
-        </form>
-      )}
-
-      {tab === 'signup' && (
-        <form onSubmit={handleSignup} className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
-            {[
-              { label: 'Full Name',     key: 'fullName',     placeholder: 'Full Name',     req: true },
-              { label: 'Business Name', key: 'businessName', placeholder: 'Business Name', req: true },
-              { label: 'Phone Number',  key: 'phone',        placeholder: 'Phone number',  req: true, type: 'tel' },
-              { label: 'Email ID',      key: 'email',        placeholder: 'Email ID',      req: true, type: 'email' },
-              { label: 'State',         key: 'state',        placeholder: 'State',         req: true },
-              { label: 'Pincode',       key: 'pincode',      placeholder: 'Pincode',       req: true, type: 'number' },
-            ].map(({ label, key, placeholder, req, type }) => (
-              <div key={key} className="flex flex-col gap-1">
-                <label className="text-xs font-semibold" style={{ color: C.text }}>
-                  {label}{req && <span style={{ color: C.accent }}> *</span>}
-                </label>
-                <Field placeholder={placeholder} type={type || 'text'} value={form[key]} onChange={set(key)} required={req} />
-              </div>
-            ))}
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold" style={{ color: C.text }}>How are your products made?<span style={{ color: C.accent }}> *</span></label>
-              <Select placeholder="Click to select" options={['Hand-made entirely','Partially machine-assisted','Collaborative workshop','Other']} value={form.madeHow} onChange={set('madeHow')} required />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold" style={{ color: C.text }}>Business Registration<span style={{ color: C.accent }}> *</span></label>
-              <Select placeholder="Click to select" options={['Registered (GST/MSME)','Sole Proprietor','NGO / Self-Help Group','Unregistered — Individual Artisan']} value={form.bizReg} onChange={set('bizReg')} required />
-            </div>
-            <div className="flex flex-col gap-1 sm:col-span-2">
-              <label className="text-xs font-semibold" style={{ color: C.text }}>Product Category<span style={{ color: C.accent }}> *</span></label>
-              <Field placeholder="e.g., Pottery, Textiles, Paintings" value={form.productCategory} onChange={set('productCategory')} required />
-            </div>
-            <div className="flex flex-col gap-1 sm:col-span-2">
-              <label className="text-xs font-semibold" style={{ color: C.text }}>How did you hear about KalaSetu?<span style={{ color: C.accent }}> *</span></label>
-              <Select placeholder="Click to select" options={['Social Media','Friend / Word of Mouth','NGO / Government Scheme','News / Article','Other']} value={form.hearAbout} onChange={set('hearAbout')} required />
-            </div>
-            <div className="sm:col-span-2 border-t pt-4" style={{ borderColor: C.border }}>
-              <p className="text-xs font-semibold mb-2" style={{ color: C.text }}>
-                Create a password<span style={{ color: C.accent }}> *</span>
-              </p>
-              <PasswordField placeholder="New password (min. 8 characters)" value={form.password} onChange={set('password')} required showStrength />
-            </div>
-            <div className="sm:col-span-2">
-              <PasswordField placeholder="Confirm password" value={form.confirmPassword} onChange={set('confirmPassword')} required />
-            </div>
-          </div>
-          <GoldBtn type="submit" disabled={signupLoading}>{signupLoading ? 'Creating your profile…' : 'Join KalaSetu'}</GoldBtn>
-          <p className="text-xs text-center" style={{ color: C.subtext }}>
-            Already a seller? <button type="button" onClick={() => setTab('login')} className="underline font-medium" style={{ color: C.link }}>Log In</button>
-          </p>
-        </form>
-      )}
-
-      <button onClick={onBack} className="mt-5 text-xs text-center underline hover:opacity-70 transition-opacity" style={{ color: C.subtext }}>
-        ← Change role
-      </button>
-    </div>
-  );
-};
-
-/* ════════════════════════════════════════════
-   ROOT — owns view state + toast queue
+   ROOT — customer sign in / sign up (artisans use the separate Artisan panel)
 ════════════════════════════════════════════ */
 const Login = () => {
-  const [view,   setView]   = useState('select');
   const [toasts, setToasts] = useState([]);
 
   const toast = (msg, type = 'success') => {
@@ -707,9 +470,7 @@ const Login = () => {
   return (
     <div className="min-h-screen py-10" style={{ background: C.pageBg }}>
       <ToastBar toasts={toasts} />
-      {view === 'select' && <RoleSelector onSelect={r => setView(r)} />}
-      {view === 'buyer'  && <BuyerAuth  onBack={r => setView(r || 'select')} toast={toast} />}
-      {view === 'seller' && <SellerAuth onBack={r => setView(r || 'select')} toast={toast} />}
+      <BuyerAuth toast={toast} />
     </div>
   );
 };

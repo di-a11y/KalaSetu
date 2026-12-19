@@ -1,6 +1,6 @@
 import React from 'react'
 
-const Navbar = ({ setToken }) => {
+const Navbar = ({ role, artisanName, onLogout }) => {
   return (
     <div
       className='flex items-center py-3 px-6 justify-between'
@@ -19,22 +19,22 @@ const Navbar = ({ setToken }) => {
           <span className='font-bold text-lg tracking-[0.2em]' style={{ color: '#f0d080' }}>
             SETU
           </span>
-          {/* Admin badge */}
+          {/* Role badge */}
           <span
             className='ml-2 text-[10px] font-bold tracking-widest uppercase px-2 py-0.5 rounded'
             style={{ background: 'rgba(201,169,110,0.25)', border: '1px solid #c9a96e', color: '#f0d080' }}
           >
-            Admin Panel
+            {role === 'artisan' ? 'Artisan Studio' : 'Admin Panel'}
           </span>
         </div>
         <p className='text-xs italic mt-0.5' style={{ color: '#d4b483', fontFamily: 'Georgia, serif' }}>
-          Bridging artisans to the world
+          {role === 'artisan' && artisanName ? `Welcome, ${artisanName}` : 'Bridging artisans to the world'}
         </p>
       </div>
 
       {/* ── Logout ── */}
       <button
-        onClick={() => setToken('')}
+        onClick={onLogout}
         className='flex items-center gap-2 px-5 py-2 text-sm font-medium rounded-lg transition-all duration-200 active:scale-95'
         style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.25)', color: 'white' }}
         onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.22)')}
